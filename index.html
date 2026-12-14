@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#142b52">
+<title>Никита — юный каратист</title>
+<style>
+*{box-sizing:border-box} html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#142b52;font-family:system-ui,-apple-system,Segoe UI,sans-serif;touch-action:none}
+#wrap{height:100dvh;display:flex;flex-direction:column;max-width:900px;margin:auto;background:linear-gradient(#72d6ff,#e6f8ff)}
+header{display:flex;justify-content:space-between;align-items:center;padding:10px 14px;color:#10294d;font-weight:800}
+#game{display:block;width:100%;flex:1;min-height:0}
+.hud{background:#142b52;color:white;border-radius:14px;padding:7px 11px;font-size:14px}
+#controls{display:flex;justify-content:space-between;gap:8px;padding:10px 12px  max(12px,env(safe-area-inset-bottom));background:#142b52}
+.group{display:flex;gap:8px}.btn{border:0;border-radius:16px;min-width:58px;height:58px;padding:0 12px;background:#fff;color:#142b52;font-size:23px;font-weight:900;box-shadow:0 4px 0 #9fb6d3;touch-action:none}
+.btn.action{background:#ffd34f}.btn.block{background:#75e0bd}.btn:active{transform:translateY(3px);box-shadow:0 1px 0 #9fb6d3}
+#overlay{position:fixed;inset:0;background:#10294ddd;display:flex;align-items:center;justify-content:center;padding:20px}
+.panel{max-width:420px;width:100%;background:#fff;border-radius:24px;padding:24px;text-align:center;color:#142b52;box-shadow:0 12px 40px #0005}
+.panel h1{margin:0 0 8px;font-size:28px}.panel p{line-height:1.45}
+.start{border:0;border-radius:15px;background:#ffca3a;padding:14px 24px;font-size:18px;font-weight:900;color:#142b52}
+.small{font-size:12px;color:#60718b}
+@media(min-width:700px){#controls{justify-content:center;gap:80px}.btn{min-width:70px;height:64px}}
+</style>
+</head>
+<body>
+<div id="wrap">
+<header><div>🥋 НИКИТА — ЮНЫЙ КАРАТИСТ</div><div class="hud">⭐ <span id="score">0</span></div></header>
+<canvas id="game"></canvas>
+<div id="controls">
+  <div class="group">
+    <button class="btn" data-key="left" aria-label="Влево">◀</button>
+    <button class="btn" data-key="right" aria-label="Вправо">▶</button>
+  </div>
+  <div class="group">
+    <button class="btn block" data-key="block" aria-label="Блок">🛡</button>
+    <button class="btn action" data-key="punch" aria-label="Удар рукой">👊</button>
+    <button class="btn action" data-key="kick" aria-label="Удар ногой">🦶</button>
+  </div>
+</div>
+</div>
+<div id="overlay">
+ <div class="panel">
+  <div style="font-size:54px">🥋⭐</div>
+  <h1>Привет, Никита!</h1>
+  <p>Добро пожаловать в додзё! Тренируйся, выполняй задания и собирай звёзды.</p>
+  <p><b>Управление:</b> стрелки — движение, 🛡 — блок, 👊 — удар рукой, 🦶 — удар ногой.</p>
+  <button class="start" id="start">Начать тренировку</button>
+  <p class="small">Игра-тренажёр. Тренируйся спокойно и играй под присмотром взрослых.</p>
+ </div>
+</div>
+<script>
+(() => {
+const canvas=document.getElementById('game'),ctx=canvas.getContext('2d');
+const scoreEl=document.getElementById('score'),overlay=document.getElementById('overlay');
+let W=800,H=480,scale=1,score=0,playing=false,frame=0,toast='Собери 5 звёзд!';
+const keys={left:false,right:false,block:false,punch:false,kick:false};
+const player={x:170,y:0,face:1,act:0,health:3};
+let targets=[];
+function resize(){const r=canvas.getBoundingClientRect();const dpr=Math.min(devicePixelRatio||1,2);canvas.width=Math.floor(r.width*dpr);canvas.height=Math.floor(r.height*dpr);W=800;H=480;scale=Math.min(canvas.width/W,canvas.height/H);ctx.setTransform(scale,0,0,scale,0,0);}
+new ResizeObserver(resize).observe(canvas); resize();
+function spawn(){targets=[{x:590,y:0,hp:2,flash:0},{x:720,y:0,hp:2,flash:0}];}
+function roundRect(x,y,w,h,r,color){ctx.fillStyle=color;ctx.beginPath();ctx.roundRect(x,y,w,h,r);ctx.fill();}
+function drawPerson(x,y,color,belt,face,pose,enemy=false){
+  ctx.save();ctx.translate(x,y);ctx.scale(face,1);
+  // shadow
+  ctx.fillStyle='#15365a33';ctx.beginPath();ctx.ellipse(0,0,35,8,0,0,Math.PI*2);ctx.fill();
+  // legs
+  ctx.strokeStyle='#263b55';ctx.lineWidth=12;ctx.lineCap='round';
+  ctx.beginPath();ctx.moveTo(-9,-42);ctx.lineTo(-16,-9);ctx.lineTo(-25,-5);ctx.stroke();
+  ctx.beginPath();ctx.moveTo(9,-42);ctx.lineTo(17,-10);ctx.lineTo(28,-5);ctx.stroke();
+  // gi body
+  ctx.fillStyle=color;ctx.strokeStyle='#b9c9d8';ctx.lineWidth=2;
+  ctx.beginPath();ctx.moveTo(-19,-91);ctx.lineTo(19,-91);ctx.lineTo(25,-43);ctx.lineTo(-24,-43);ctx.closePath();ctx.fill();ctx.stroke();
+  ctx.beginPath();ctx.moveTo(-4,-91);ctx.lineTo(8,-66);ctx.lineTo(1,-58);ctx.lineTo(-13,-87);ctx.fillStyle='#fff';ctx.fill();
+  ctx.fillStyle=belt;ctx.fillRect(-21,-66,42,6);
+  // arms
+  ctx.strokeStyle=color;ctx.lineWidth=12;ctx.beginPath();ctx.moveTo(-16,-83);ctx.lineTo(-29,-62);ctx.lineTo(-38,-60);ctx.stroke();
+  ctx.beginPath();ctx.moveTo(16,-83);ctx.lineTo(pose==='punch'?42:-2,-76);ctx.stroke();
+  ctx.fillStyle='#f1c49b';ctx.beginPath();ctx.arc(pose==='punch'?44:-2,-76,8,0,Math.PI*2);ctx.fill();
+  // head
+  ctx.fillStyle='#f1c49b';ctx.beginPath();ctx.arc(0,-108,20,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle='#3c2b26';ctx.beginPath();ctx.arc(-2,-119,19,Math.PI,Math.PI*2);ctx.fill();
+  ctx.fillStyle='#172c44';ctx.beginPath();ctx.arc(7,-109,2,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle=enemy?'#d44':'#e84b4b';ctx.beginPath();ctx.arc(-8,-105,3,0,Math.PI*2);ctx.fill();
+  ctx.restore();
+}
+function draw(){
+ ctx.clearRect(0,0,W,H);
+ // sky & dojo
+ const g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#83dcff');g.addColorStop(1,'#e7fbff');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+ // windows
+ roundRect(55,55,180,115,14,'#fff9');roundRect(565,55,180,115,14,'#fff9');
+ ctx.strokeStyle='#83b9d5';ctx.lineWidth=5;ctx.beginPath();ctx.moveTo(145,55);ctx.lineTo(145,170);ctx.moveTo(55,112);ctx.lineTo(235,112);ctx.moveTo(655,55);ctx.lineTo(655,170);ctx.moveTo(565,112);ctx.lineTo(745,112);ctx.stroke();
+ roundRect(310,35,180,65,16,'#fff');ctx.fillStyle='#d94b43';ctx.font='bold 25px system-ui';ctx.textAlign='center';ctx.fillText('ДОДЗЁ',400,77);
+ // floor
+ ctx.fillStyle='#d9a86c';ctx.fillRect(0,350,W,130);
+ for(let x=0;x<W;x+=100){ctx.strokeStyle='#bd8953';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(x,350);ctx.lineTo(x,480);ctx.stroke();}
+ ctx.strokeStyle='#bd8953';ctx.beginPath();ctx.moveTo(0,415);ctx.lineTo(W,415);ctx.stroke();
+ // star collectibles
+ for(let i=0;i<5;i++){let sx=300+i*42,sy=265+Math.sin(frame/15+i)*8;ctx.fillStyle='#ffc928';ctx.font='30px system-ui';ctx.fillText('★',sx,sy);}
+ // characters
+ drawPerson(player.x,365,'#fff','#e8c43c',player.face,player.act>0?'punch':'idle');
+ targets.forEach(t=>{if(t.hp>0)drawPerson(t.x,365,'#fff','#2875c7',-1,'idle',true);});
+ // action text
+ ctx.textAlign='center';ctx.font='bold 18px system-ui';ctx.fillStyle='#17385a';ctx.fillText(toast,400,225);
+ // hearts
+ ctx.font='25px system-ui';ctx.fillText('❤️'.repeat(player.health),400,320);
+}
+function update(){
+ if(!playing)return;frame++;
+ if(keys.left){player.x=Math.max(55,player.x-3);player.face=-1;}
+ if(keys.right){player.x=Math.min(745,player.x+3);player.face=1;}
+ if(keys.punch||keys.kick){player.act=8;let t=targets.find(t=>t.hp>0&&Math.abs(t.x-player.x)<125);if(t&&frame%18===0){t.hp--;t.flash=8;toast='Отлично! Точный удар!';score+=10;scoreEl.textContent=score;if(t.hp===0){toast='Соперник побеждён! ⭐';score+=20;scoreEl.textContent=score;}}}
+ else if(player.act>0)player.act--;
+ targets.forEach(t=>{if(t.hp>0){t.x+=Math.sign(player.x-t.x)*0.35;if(Math.abs(t.x-player.x)<48&&frame%150===0&&!keys.block){player.health--;toast='Попробуй поставить блок!';if(player.health<=0){playing=false;overlay.style.display='flex';overlay.querySelector('h1').textContent='Тренировка окончена!';overlay.querySelector('p').textContent='Ты молодец! Набрано звёзд: '+score;overlay.querySelector('#start').textContent='Ещё раз';}}}});
+ if(targets.every(t=>t.hp<=0)){score+=50;scoreEl.textContent=score;toast='Уровень пройден! Новый соперник!';spawn();}
+ draw();requestAnimationFrame(update);
+}
+function start(){score=0;scoreEl.textContent=score;player.x=170;player.health=3;player.act=0;spawn();toast='Собери 5 звёзд!';playing=true;overlay.style.display='none';requestAnimationFrame(update);}
+document.getElementById('start').addEventListener('click',start);
+document.querySelectorAll('[data-key]').forEach(b=>{
+ const k=b.dataset.key;
+ const down=e=>{e.preventDefault();keys[k]=true;};
+ const up=e=>{e.preventDefault();keys[k]=false;};
+ b.addEventListener('pointerdown',down);b.addEventListener('pointerup',up);b.addEventListener('pointercancel',up);b.addEventListener('pointerleave',up);
+});
+draw();
+})();
+</script>
+</body></html>
